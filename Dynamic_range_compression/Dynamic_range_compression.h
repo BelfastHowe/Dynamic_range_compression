@@ -12,7 +12,6 @@
 #include <cmath>
 #include <ShlObj.h>
 
-#include "cmodel640/cmodel640_main.h"
 
 
 inline

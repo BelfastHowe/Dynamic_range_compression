@@ -5,6 +5,7 @@
 #include "quantitative_assessment.h"
 #include "Quantization.h"
 #include "DDE_improvement.h"
+#include "cmodel640.h"
 
 namespace fs = std::filesystem;
 using Ms = std::chrono::duration<double, std::milli>;

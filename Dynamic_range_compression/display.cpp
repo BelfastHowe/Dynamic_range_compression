@@ -1,375 +1,6 @@
-﻿#include "slider_display.h"
+﻿#include "display.h"
 
 
-namespace fs = std::filesystem;
-
-std::vector<cv::Mat> load_images(const std::string& image_dir)
-{
-    //std::string self_png = "C:/Users/Belfast/Desktop/before_mapping/30度黑体2";
-    std::string self_png = "C:/Users/Belfast/Desktop/DDE";
-    fs::path inputDir(self_png);
-    //fs::path inputDir(NOISE_IMAGE_DIR);
-    //fs::path inputDir(IMAGE_DIR);
-
-    std::vector<cv::Mat> images;
-
-    if (!fs::exists(inputDir))
-    {
-        std::cerr << "Input directory not found: " << NOISE_IMAGE_DIR << std::endl;
-        return images;
-    }
-
-    for (const auto& entry : fs::directory_iterator(inputDir))
-    {
-        // 过滤 png 文件
-        if (!entry.is_regular_file() || entry.path().extension() != ".png")
-            continue;
-
-        cv::Mat src = cv::imread(entry.path().string(), cv::IMREAD_UNCHANGED);
-        if (src.empty())
-        {
-            std::cerr << "Failed to read: " << entry.path() << std::endl;
-            continue;
-        }
-
-        // 处理图像
-        CV_CheckTypeEQ(src.type(), CV_16UC1, "");
-        cv::subtract(16383, src, src);
-
-        images.push_back(src);
-    }
-
-    return images;
-}
-
-cv::Mat build_grid(
-    const std::vector<cv::Mat>& images,
-    int cell_w,
-    int cell_h)
-{
-    std::vector<cv::Mat> grid_imgs;
-
-    for (const auto& img : images)
-    {
-        cv::Mat resize;
-        cv::resize(
-            img,
-            resize,
-            cv::Size(cell_w, cell_h)
-        );
-
-        // 对应 Python：
-        // cv2.normalize(..., 0, 255, NORM_MINMAX, CV_8U)
-        cv::Mat normalized;
-
-        cv::normalize(
-            resize,
-            normalized,
-            0,
-            255,
-            cv::NORM_MINMAX,
-            CV_8U
-        );
-
-        // 单通道 -> BGR
-        cv::Mat bgr;
-
-        cv::cvtColor(
-            normalized,
-            bgr,
-            cv::COLOR_GRAY2BGR
-        );
-
-        grid_imgs.push_back(bgr);
-    }
-
-    // 黑图
-    cv::Mat blank(
-        cell_h,
-        cell_w,
-        CV_8UC3,
-        cv::Scalar(0, 0, 0)
-    );
-
-    // 补到16张
-    while (grid_imgs.size() < 16)
-    {
-        grid_imgs.push_back(blank);
-    }
-
-    // 4x4
-    std::vector<cv::Mat> rows;
-
-    for (int i = 0; i < 4; ++i)
-    {
-        cv::Mat row;
-
-        std::vector<cv::Mat> row_imgs(
-            grid_imgs.begin() + i * 4,
-            grid_imgs.begin() + (i + 1) * 4
-        );
-
-        cv::hconcat(row_imgs, row);
-
-        rows.push_back(row);
-    }
-
-    cv::Mat grid;
-
-    cv::vconcat(rows, grid);
-
-    return grid;
-}
-
-
-int slider_display()
-{
-    // --------------------------------------------------------
-    // 1. 加载图像
-    // --------------------------------------------------------
-    std::vector<cv::Mat> images =
-        load_images(IMAGE_DIR);
-
-    if (images.empty())
-    {
-        std::cout
-            << "未找到图像："
-            << IMAGE_DIR
-            << std::endl;
-
-        return 0;
-    }
-
-    std::cout
-        << "加载了 "
-        << images.size()
-        << " 张图像"
-        << std::endl;
-
-
-    // --------------------------------------------------------
-    // 2. 创建窗口
-    // --------------------------------------------------------
-    const std::string WIN = "CLAHE Tuner";
-
-    cv::namedWindow(
-        WIN,
-        cv::WINDOW_NORMAL
-    );
-
-
-    // --------------------------------------------------------
-    // 3. 窗口尺寸
-    // --------------------------------------------------------
-    const int SCREEN_W = 1536;
-    const int SCREEN_H = 1152;
-
-    const int cell_w = SCREEN_W / 4;
-    const int cell_h = SCREEN_H / 4;
-
-
-    // --------------------------------------------------------
-    // 4. Trackbar
-    // --------------------------------------------------------
-
-    int plaRatio = 12;
-    int minDR = 100;
-    int lastGamma = 100;
-
-    cv::createTrackbar(
-        "plaRatio",
-        WIN,
-        &plaRatio,
-        200
-    );
-
-    cv::createTrackbar(
-        "minDR",
-        WIN,
-        &minDR,
-        1000
-    );
-
-    cv::createTrackbar(
-        "lastGamma",
-        WIN,
-        &lastGamma,
-        200
-    );
-
-
-    // --------------------------------------------------------
-    // 5. 上一次参数
-    // --------------------------------------------------------
-    int last_d = -1;
-    int last_minDR = -1;
-    double last_gamma = -1;
-
-
-    // --------------------------------------------------------
-    // 6. 主循环
-    // --------------------------------------------------------
-    while (true)
-    {
-        // ----------------------------------------------------
-        // 获取Trackbar
-        // ----------------------------------------------------
-        int d = cv::getTrackbarPos(
-            "plaRatio",
-            WIN
-        );
-
-        int sigmaColor = cv::getTrackbarPos(
-            "minDR",
-            WIN
-        );
-
-        int sigmaSpaceInt = cv::getTrackbarPos(
-            "lastGamma",
-            WIN
-        );
-
-
-        // ----------------------------------------------------
-        // 对应 Python 参数处理
-        // ----------------------------------------------------
-        d = std::max(d, 1);
-
-        sigmaColor =
-            std::max(sigmaColor, 10);
-
-        sigmaSpaceInt =
-            std::max(sigmaSpaceInt, 10);
-
-        double sigmaSpace =
-            sigmaSpaceInt / 100.0;
-
-
-        // ----------------------------------------------------
-        // 参数没有变化，不重新计算
-        // ----------------------------------------------------
-        if (
-            d != last_d ||
-            sigmaColor != last_minDR ||
-            sigmaSpace != last_gamma
-            )
-        {
-            // ------------------------------------------------
-            // 处理16张图
-            // ------------------------------------------------
-            std::vector<cv::Mat> processed;
-
-            for (const auto& img : images)
-            {
-                cv::Mat dst;
-
-                // 这里调用你已有的 dde_guided
-                //
-                // Python：
-                // dde_guided(
-                //     img,
-                //     d,
-                //     sigmaColor,
-                //     sigmaSpace
-                // )
-                //
-                // C++：
-               /* dde_guided(
-                    img,
-                    dst,
-                    d,
-                    sigmaColor,
-                    sigmaSpace
-                );*/
-
-                processed.push_back(dst);
-            }
-
-
-            // ------------------------------------------------
-            // 构建4x4 Grid
-            // ------------------------------------------------
-            cv::Mat grid =
-                build_grid(
-                    processed,
-                    cell_w,
-                    cell_h
-                );
-
-
-            // ------------------------------------------------
-            // 左上角显示参数
-            // ------------------------------------------------
-            char label[128];
-
-            std::snprintf(
-                label,
-                sizeof(label),
-                "d: %.1f   sigma: %d x %.2f",
-                static_cast<double>(d),
-                sigmaColor,
-                sigmaSpace
-            );
-
-            cv::putText(
-                grid,
-                label,
-                cv::Point(10, 25),
-                cv::FONT_HERSHEY_SIMPLEX,
-                0.7,
-                cv::Scalar(0, 255, 255),
-                2
-            );
-
-
-            // ------------------------------------------------
-            // 显示
-            // ------------------------------------------------
-            cv::imshow(
-                WIN,
-                grid
-            );
-
-
-            // ------------------------------------------------
-            // 保存参数
-            // ------------------------------------------------
-            last_d = d;
-            last_minDR = sigmaColor;
-            last_gamma = sigmaSpace;
-
-
-            std::cout
-                << "d = "
-                << d
-                << ", sigma = "
-                << sigmaColor
-                << " x "
-                << sigmaSpace
-                << std::endl;
-        }
-
-
-        // ----------------------------------------------------
-        // 按键
-        // q / ESC退出
-        // ----------------------------------------------------
-        int key = cv::waitKey(1);
-
-        if (
-            key == 'q' ||
-            key == 27
-            )
-        {
-            break;
-        }
-    }
-
-
-    cv::destroyAllWindows();
-
-    return 0;
-}
 
 // 选择适合坐标轴的刻度间隔，例如 1、2、5、10、20、50...
 static int64_t chooseNiceStep(double raw)
@@ -865,5 +496,373 @@ int showHalfStepHistogram(const std::vector<float>& values, const std::string& w
     return 0;
 }
 
+// 选择适合坐标轴的刻度间隔，例如 1、2、5、10、20、50...
+static int64_t chooseInfraredHistogramStep(double raw)
+{
+    if (raw <= 1.0)
+        return 1;
 
+    const double power =
+        std::pow(10.0, std::floor(std::log10(raw)));
+
+    const double normalized = raw / power;
+
+    double scale;
+    if (normalized <= 1.0)
+        scale = 1.0;
+    else if (normalized <= 2.0)
+        scale = 2.0;
+    else if (normalized <= 5.0)
+        scale = 5.0;
+    else
+        scale = 10.0;
+
+    return std::max<int64_t>(
+        1, static_cast<int64_t>(std::ceil(scale * power)));
+}
+
+int showInfrared14BitHistogram(
+    cv::InputArray input,
+    const std::string& windowName,
+    int xMin,
+    int xMax,
+    int plotWidth,
+    int plotHeight,
+    int binWidth)
+{
+    cv::Mat image = input.getMat();
+    CV_Assert(!image.empty() && image.dims == 2);
+    CV_Assert(image.type() == CV_16UC1);
+    CV_Assert(plotWidth > 0 && plotHeight > 0);
+
+    constexpr int grayLevels = 1 << 14;
+    CV_Assert(binWidth >= 1 && binWidth <= grayLevels);
+
+    // 1. 先逐灰度计数，保留计算原始中位数所需的精度。
+    std::vector<uint64_t> hist(grayLevels, 0);
+    int minGray = grayLevels - 1;
+    int maxGray = 0;
+    for (int y = 0; y < image.rows; ++y)
+    {
+        const auto* row = image.ptr<uint16_t>(y);
+        for (int x = 0; x < image.cols; ++x)
+        {
+            const int gray = row[x];
+            CV_Assert(gray < grayLevels);
+            ++hist[gray];
+            minGray = std::min(minGray, gray);
+            maxGray = std::max(maxGray, gray);
+        }
+    }
+
+    // 2. 用累计计数找全图中位数。像素数为偶数时取中间偏右的值。
+    const uint64_t pixelCount = image.total();
+    const uint64_t medianRank = pixelCount / 2;
+    uint64_t cumulative = 0;
+    int medianGray = minGray;
+    for (; medianGray <= maxGray; ++medianGray)
+    {
+        cumulative += hist[medianGray];
+        if (cumulative > medianRank)
+            break;
+    }
+
+    // 3. 合并相邻灰度。若有余数，最后一箱包含剩余的灰度。
+    const int totalBins = (grayLevels + binWidth - 1) / binWidth;
+    std::vector<uint64_t> binCounts(totalBins, 0);
+    for (int gray = minGray; gray <= maxGray; ++gray)
+    {
+        binCounts[gray / binWidth] += hist[gray];
+    }
+
+    const int firstGray = xMin < 0 ? minGray : xMin;
+    const int lastGray = xMax < 0 ? maxGray : xMax;
+    CV_Assert(firstGray <= lastGray && lastGray < grayLevels);
+    const int firstBin = firstGray / binWidth;
+    const int lastBin = lastGray / binWidth;
+    const int numBins = lastBin - firstBin + 1;
+    plotWidth = std::max(plotWidth, numBins);
+
+    // 4. 纵轴按可见范围的最高柱缩放。
+    const uint64_t maxCount = std::max<uint64_t>(1, *std::max_element(
+        binCounts.begin() + firstBin, binCounts.begin() + lastBin + 1));
+    const int64_t yStep =
+        chooseInfraredHistogramStep(std::ceil(maxCount / 5.0));
+    const uint64_t yAxisMax =
+        ((maxCount + yStep - 1) / yStep) * yStep;
+
+    // ========================================================
+    // 5. 创建绘图画布
+    // ========================================================
+
+    const int leftMargin = 110;
+    const int rightMargin = 35;
+    const int topMargin = 70;
+    const int bottomMargin = 105;
+
+    const int plotX0 = leftMargin;
+    const int plotY0 = topMargin;
+    const int plotX1 = plotX0 + plotWidth;
+    const int plotY1 = plotY0 + plotHeight;
+
+    // 相邻箱的柱各占独立的像素列。
+    const auto binEdgeX = [&](int64_t bin) {
+        return plotX0 + static_cast<int>(
+            (bin - firstBin) * plotWidth / numBins);
+        };
+    const auto binCenterX = [&](int64_t bin) {
+        const int left = binEdgeX(bin);
+        return left + (binEdgeX(bin + 1) - left - 1) / 2;
+        };
+
+    const int font = cv::FONT_HERSHEY_SIMPLEX;
+    const std::string title = "14-bit Infrared Histogram";
+    std::ostringstream stats;
+    stats << "N = " << pixelCount
+        << "   Min = " << minGray
+        << "   Max = " << maxGray
+        << "   Median = " << medianGray
+        << "   Bin width = " << binWidth;
+
+    const std::string statsText = stats.str();
+    int titleBaseline = 0;
+    const int headerWidth = std::max(
+        cv::getTextSize(title, font, 0.65, 1, &titleBaseline).width,
+        cv::getTextSize(statsText, font, 0.50, 1, &titleBaseline).width);
+
+    cv::Mat canvas(
+        topMargin + plotHeight + bottomMargin,
+        leftMargin + std::max(plotWidth, headerWidth) + rightMargin,
+        CV_8UC3,
+        cv::Scalar(255, 255, 255));
+
+    const cv::Scalar axisColor(30, 30, 30);
+    const cv::Scalar gridColor(225, 225, 225);
+    const cv::Scalar barColor(210, 140, 70);  // BGR
+    const cv::Scalar medianColor(40, 50, 220);
+
+    // 标题和全图统计信息。
+    cv::putText(
+        canvas, title, cv::Point(plotX0, 29),
+        font, 0.65, axisColor, 1, cv::LINE_AA);
+    cv::putText(
+        canvas, statsText, cv::Point(plotX0, 53),
+        font, 0.50, axisColor, 1, cv::LINE_AA);
+
+    // ========================================================
+    // 6. 绘制 Y 轴网格、刻度和标签
+    // ========================================================
+
+    for (uint64_t count = 0;
+        count <= yAxisMax;)
+    {
+        const int y = plotY1 -
+            cvRound(
+                static_cast<double>(count) /
+                static_cast<double>(yAxisMax) *
+                plotHeight);
+
+        cv::line(
+            canvas,
+            cv::Point(plotX0, y),
+            cv::Point(plotX1, y),
+            gridColor,
+            1,
+            cv::LINE_AA);
+
+        const std::string label = std::to_string(count);
+
+        int baseline = 0;
+        const cv::Size textSize = cv::getTextSize(
+            label, font, 0.45, 1, &baseline);
+
+        cv::putText(
+            canvas,
+            label,
+            cv::Point(
+                plotX0 - 12 - textSize.width,
+                y + textSize.height / 2),
+            font,
+            0.45,
+            axisColor,
+            1,
+            cv::LINE_AA);
+
+        if (yAxisMax - count < static_cast<uint64_t>(yStep))
+            break;
+
+        count += static_cast<uint64_t>(yStep);
+    }
+
+    // ========================================================
+    // 7. 绘制 X 轴网格和刻度
+    // ========================================================
+
+    const int64_t xStep =
+        chooseInfraredHistogramStep(static_cast<double>(numBins) / 8.0);
+
+    const int64_t firstTick = ((firstBin + xStep - 1) / xStep) * xStep;
+
+    for (int64_t tick = firstTick; tick <= lastBin; tick += xStep)
+    {
+        const int x = binCenterX(tick);
+
+        cv::line(
+            canvas,
+            cv::Point(x, plotY0),
+            cv::Point(x, plotY1),
+            gridColor,
+            1,
+            cv::LINE_AA);
+
+        const std::string label = std::to_string(tick * binWidth);
+
+        int baseline = 0;
+        const cv::Size textSize = cv::getTextSize(
+            label, font, 0.45, 1, &baseline);
+
+        cv::putText(
+            canvas,
+            label,
+            cv::Point(
+                x - textSize.width / 2,
+                plotY1 + 27),
+            font,
+            0.45,
+            axisColor,
+            1,
+            cv::LINE_AA);
+
+    }
+
+    // ========================================================
+    // 8. 绘制直方图柱
+    // ========================================================
+
+    for (int bin = firstBin; bin <= lastBin; ++bin)
+    {
+        const uint64_t count = binCounts[bin];
+
+        if (count == 0)
+            continue;
+
+        const int x0 = binEdgeX(bin);
+        const int x1 = binEdgeX(bin + 1) - 1;
+        const int yTop = plotY1 - cvRound(
+            static_cast<double>(count) /
+            static_cast<double>(yAxisMax) *
+            plotHeight);
+
+        cv::rectangle(
+            canvas,
+            cv::Point(x0, plotY1 - 1),
+            cv::Point(x1, std::max(plotY0, yTop)),
+            barColor,
+            cv::FILLED);
+    }
+
+    // ========================================================
+    // 9. 在中位数所属的柱中心画标记
+    // ========================================================
+
+    const int medianBin = medianGray / binWidth;
+    if (medianBin >= firstBin && medianBin <= lastBin)
+    {
+        const int medianX = binCenterX(medianBin);
+
+        // 红色虚线
+        for (int y = plotY0; y < plotY1; y += 14)
+        {
+            cv::line(
+                canvas,
+                cv::Point(medianX, y),
+                cv::Point(medianX, std::min(y + 7, plotY1)),
+                medianColor,
+                2,
+                cv::LINE_AA);
+        }
+
+        cv::putText(
+            canvas,
+            "Median",
+            cv::Point(medianX + 5, plotY0 + 20),
+            font,
+            0.45,
+            medianColor,
+            1,
+            cv::LINE_AA);
+    }
+
+    // ========================================================
+    // 10. 绘制坐标轴和轴名称
+    // ========================================================
+
+    cv::line(
+        canvas,
+        cv::Point(plotX0, plotY0),
+        cv::Point(plotX0, plotY1),
+        axisColor, 2);
+
+    cv::line(
+        canvas,
+        cv::Point(plotX0, plotY1),
+        cv::Point(plotX1, plotY1),
+        axisColor, 2);
+
+    // Y 轴标题使用竖排文字
+    cv::Mat yLabelH(
+        32, 100, CV_8UC3, cv::Scalar(255, 255, 255));
+
+    cv::putText(
+        yLabelH,
+        "Count",
+        cv::Point(3, 23),
+        font,
+        0.55,
+        axisColor,
+        1,
+        cv::LINE_AA);
+
+    cv::Mat yLabelV;
+    cv::rotate(
+        yLabelH,
+        yLabelV,
+        cv::ROTATE_90_COUNTERCLOCKWISE);
+
+    const int yLabelX = 5;
+    const int yLabelY =
+        plotY0 + (plotHeight - yLabelV.rows) / 2;
+
+    yLabelV.copyTo(
+        canvas(cv::Rect(
+            yLabelX, yLabelY,
+            yLabelV.cols, yLabelV.rows)));
+
+    // X 轴标题
+    const std::string xLabel =
+        binWidth == 1 ? "Gray level (DN)" : "Bin start (DN)";
+
+    int baseline = 0;
+    const cv::Size xTextSize = cv::getTextSize(
+        xLabel, font, 0.6, 1, &baseline);
+
+    cv::putText(
+        canvas,
+        xLabel,
+        cv::Point(
+            plotX0 + (plotWidth - xTextSize.width) / 2,
+            plotY1 + 75),
+        font,
+        0.6,
+        axisColor,
+        1,
+        cv::LINE_AA);
+
+    // 显示
+    cv::namedWindow(windowName, cv::WINDOW_NORMAL);
+    cv::imshow(windowName, canvas);
+    imwrite_mdy_private(canvas, "infrared_14bit_histogram.png");
+
+    return 0;
+}
 

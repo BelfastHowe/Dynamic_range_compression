@@ -1052,7 +1052,7 @@ int dde_guided(cv::InputArray input, cv::OutputArray output)
 
     cv::Mat dst_phe;
     reconstructed.convertTo(dst_phe, CV_16U);
-    improve_plateauHE_14bit_to_8bit(dst_phe, dst_phe, 15.0, 100);
+    improve_plateauHE_14bit_to_8bit(dst_phe, dst_phe, 50.0, 100);
 	imwrite_mdy_private(dst_phe, "测试中的PHE");
 
     std::array<uchar, 256> gamma_lut{};
@@ -1093,6 +1093,8 @@ int test_phe(cv::InputArray input, cv::OutputArray output)
     //imwrite_mdy_private(dst, "目标PHE");
 
     output.assign(dst);
+
+    return 0;
 }
 
 
@@ -1109,7 +1111,7 @@ int test_DDE_improve()
 
     //std::string self_png = "C:/Users/Belfast/Desktop/before_mapping/2026-09-24_11-17-28";
     //std::string self_png = "C:/Users/13012/Desktop/未知图包1015";
-    std::string self_png = "C:/Users/Belfast/Desktop/640";
+    std::string self_png = "C:/Users/Belfast/Desktop/640clip/scene5";
     
     //std::string self_png = "C:/Users/Belfast/Desktop/DDE";
 	fs::path inputDir(self_png);
@@ -1138,7 +1140,7 @@ int test_DDE_improve()
 
         // 处理图像
         CV_CheckTypeEQ(src.type(), CV_16UC1, "");
-        cv::subtract(16383, src, src);
+        //cv::subtract(16383, src, src);
 
         images.push_back(src);
     }

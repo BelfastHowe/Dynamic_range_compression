@@ -1,6 +1,8 @@
-﻿#include "Dynamic_range_compression.h"
+﻿#pragma once
+
+#include "Dynamic_range_compression.h"
 #include "quantitative_assessment.h"
-#include "slider_display.h"
+#include "display.h"
 
 
 int DDE_improvement();

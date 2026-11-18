@@ -1,90 +1,33 @@
-﻿#define NOMINMAX
+#include "cmodel640.h"
+#include "cmodel640/cmodel640_main.hpp"
 
-#include <filesystem>
-#include <iostream>
-#include <ShlObj.h>
 
-#include "cmodel640_main.h"
-#include "lsc.h"
-#include "dpdc.h"
-#include "gamma.h"
-#include "colormap.h"
-#include "clip.h"
-#include "ours_bilateral.h"
-#include "adc.h"
-#include "isp_sharpen_function.h"
 
 
 namespace fs = std::filesystem;
-using Ms = std::chrono::duration<double, std::milli>;
-
-inline
-int imwrite_private(cv::InputArray input, const std::string file_name)
-{
-    cv::Mat src = input.getMat();
-
-    PWSTR desktop_path_w = nullptr;
-    HRESULT hr = SHGetKnownFolderPath(FOLDERID_Desktop, 0, NULL, &desktop_path_w);
-
-    if (FAILED(hr))
-    {
-        std::cerr << "获取桌面路径失败！" << std::endl;
-        return -1;
-    }
-
-    std::filesystem::path result_dir = std::filesystem::path(desktop_path_w) / "result";
-
-    CoTaskMemFree(desktop_path_w);
-    desktop_path_w = nullptr;
-
-    std::filesystem::create_directories(result_dir);
-
-    auto now = std::chrono::system_clock::now();
-    auto now_c = std::chrono::system_clock::to_time_t(now);
-
-    std::tm now_tm;
-    localtime_s(&now_tm, &now_c);
-
-    std::ostringstream oss;
-    oss << std::put_time(&now_tm, "%Y%m%d_%H%M%S_") << now.time_since_epoch().count() << std::string("_");
-
-    std::filesystem::path output_path = result_dir / (oss.str() + file_name + ".png");
-    std::string output_file_name = output_path.string();
-
-    //std::cout << "已保存至: " << output_file_name << std::endl;
-    cv::imwrite(output_file_name, src);
-    cv::waitKey(1);
-
-    return 0;
-}
-
-int imwrite_private_normalization_8u(cv::InputArray input, const std::string file_name)
-{
-    cv::Mat src = input.getMat();
-
-    cv::Mat normalized;
-    cv::normalize(src, normalized, 0, 255, cv::NORM_MINMAX, CV_8U);
-
-    return imwrite_private(normalized, file_name);
-}
 
 int cmodel_640_process()
 {
     int height = 512;
     int width = 640;
 
-    int dead_coords[13][2] = {
+    /*int dead_coords[13][2] = {
         { 420, 5 },{ 437, 5 },{ 393, 114 },{ 410, 114 },
         { 338, 162 },{ 355, 162 },{ 627, 170 },{ 4, 171 },
-        { 503, 192 },{ 520, 192 },{ 35, 447 },/*{ 11, 456 },*/
-        { 18, 447 }
+        { 503, 192 },{ 520, 192 },{ 35, 447 },{ 456, 11 },
+        { 447, 18 }
+    };*/
+
+    int dead_coords[1][2] = {
+        { 456, 11 }
     };
 
-	int dead_sum = sizeof(dead_coords) / sizeof(dead_coords[0]);
+    int dead_sum = sizeof(dead_coords) / sizeof(dead_coords[0]);
 
     std::cout << "读取输入图像" << std::endl;
 
-    std::string self_png = "C:/Users/Belfast/Desktop/640clip/drc640";
+    //std::string self_png = "C:/Users/Belfast/Desktop/640clip/drc640";
+    std::string self_png = "C:/Users/Belfast/Desktop/640clip/scene5";
 
     fs::path inputDir(self_png);
     //fs::path inputDir(NOISE_IMAGE_DIR);
@@ -112,7 +55,7 @@ int cmodel_640_process()
 
         // 处理图像
         CV_CheckTypeEQ(src.type(), CV_16UC1, "");
-        cv::subtract(16383, src, src);
+        //cv::subtract(16383, src, src);
 
         images.push_back(src);
     }
@@ -127,7 +70,7 @@ int cmodel_640_process()
         cv::resize(img_in, img_i, targetSize, 0, 0, cv::INTER_LINEAR);
 
         cv::minMaxLoc(img_i, &minVal, &maxVal);
-		std::cout << "img_in minval=" << minVal << " maxVal=" << maxVal << std::endl;
+        std::cout << "img_in minval=" << minVal << " maxVal=" << maxVal << std::endl;
 
         //--------------------模拟静态坏点------------------------------------
         //img_in.at<ushort>(1, 10) = 0;img_in.at<ushort>(1, 20) = 0;img_in.at<ushort>(1, 30) = 0;
@@ -138,8 +81,8 @@ int cmodel_640_process()
         dead_count = dead_sum;
 
         std::cout << "DEAD POINT " << DEAD << std::endl;
-        imwrite_private_normalization_8u(img_in,"cmodel640_src");
-		//imwrite_private_normalization_8u(img_i, "src_resize");
+        imwrite_mdy_private_normalization_8u(img_in, "cmodel640_src");
+        //imwrite_private_normalization_8u(img_i, "src_resize");
 
         //------------------使能信号-------------------------------
         bool unc_en = 0;
@@ -162,7 +105,7 @@ int cmodel_640_process()
         int sigma_color = 10;
         float low_percent = 2.0f;
         int high_percent = 1.0f;
-        int Thr = 300;
+        int Thr = 200;
         int delta = 0;
 
         uint8_t A = (1 << 7);
@@ -174,7 +117,7 @@ int cmodel_640_process()
         int temp_akt[3] = { 64,32,4 };
         std::cout << "temp_akt=" << temp_akt[0] << " " << temp_akt[1] << " " << temp_akt[2] << '\n';
         int gamma_type = 0;
-        int colormap_sel = 0;
+        int colormap_sel = 1;
 
 #if 0
         //获取图像镜头阴影校正校正标定信息！！！
@@ -206,21 +149,22 @@ int cmodel_640_process()
         lsc(img_i, K_lsc, B_lsc, img_lsc, lsc_en);
 #endif
         cv::Mat img_lsc = img_i.clone();
-        imwrite_private_normalization_8u(img_lsc, "lsc");
+        imwrite_mdy_private_normalization_8u(img_lsc, "lsc");
 
         // dpc
         cv::Mat img_dpc = cv::Mat::zeros(height, width, CV_16UC1);
         ours_dpc(img_lsc, dpc_en, img_dpc, dp_slope, dp_thresh, dp_diff_th, DEAD, dead_count);//基于像素差值的动态阈值，斜率参数和阈值参数可调，适应不同场景3*5
 
-        imwrite_private_normalization_8u(img_dpc, "dpc");   
+        imwrite_mdy_private_normalization_8u(img_dpc, "dpc");
+        imwrite_mdy_private(img_dpc, "dpc_16bit");
         cv::minMaxLoc(img_dpc, &minVal, &maxVal);
         std::cout << "img_dpc minVal=" << minVal << " maxVal=" << maxVal << std::endl;
 
-		// dn
+        // dn
         cv::Mat img_dn = cv::Mat::zeros(height, width, CV_16UC1);
         ours_bilateral(img_dpc, img_dn, dn_en, sigma_color, sigma_space);
 
-		imwrite_private_normalization_8u(img_dn, "dn");
+        imwrite_mdy_private_normalization_8u(img_dn, "dn");
         cv::minMaxLoc(img_dn, &minVal, &maxVal);
         std::cout << "img_dn minVal=" << minVal << " maxVal=" << maxVal << std::endl;
 
@@ -236,6 +180,9 @@ int cmodel_640_process()
         int autothreshold_low = 0;
         int autothreshold_high = 16383;
         std::cout << "clip low_number=" << low_number << " high_number=" << high_number << std::endl;
+
+        showInfrared14BitHistogram(img_dn);
+        //cv::max(img_dn, static_cast<double>(7400), img_dn);
 
         // clip
         cv::Mat img_clip = histogram_equalization_clipped_fixed2(
@@ -254,7 +201,7 @@ int cmodel_640_process()
                 << ", " << min_positions[i].y << ")" << std::endl;
         }
 
-		imwrite_private_normalization_8u(img_clip, "clip");
+        imwrite_mdy_private_normalization_8u(img_clip, "clip");
         cv::minMaxLoc(img_clip, &minVal, &maxVal);
         std::cout << "img_clip minVal=" << minVal << " maxVal=" << maxVal << std::endl;
 
@@ -262,27 +209,25 @@ int cmodel_640_process()
         cv::Mat img2_adc = cv::Mat::zeros(height, width, CV_8UC1);
         adc(img_clip, img2_adc, adc_en, Thr, delta);
 
-        cv::Mat adc_inversion;
-		cv::subtract(255, img2_adc, adc_inversion);
-		imwrite_private(adc_inversion, "adc");
+        imwrite_mdy_private(img2_adc, "adc");
 
-		// sharpen
+        // sharpen
         cv::Mat img2_sp = cv::Mat::zeros(height, width, CV_8UC1);
         sharpenImage_int8(img2_adc, img2_sp, sp_en, temp_kernel, temp_akt);
 
-        imwrite_private(img2_sp, "sharpen");
+        imwrite_mdy_private(img2_sp, "sharpen");
 
-		// gamma
+        // gamma
         cv::Mat img_gm = cv::Mat::zeros(height, width, CV_8UC1);
         gamma(img2_sp, img_gm, gamma_type);
 
-        imwrite_private(img_gm, "gamma");
+        imwrite_mdy_private(img_gm, "gamma");
 
-		// colormap
+        // colormap
         cv::Mat img_color = cv::Mat::zeros(height, width, CV_8UC3);
         ColorMap(img_gm, img_color, colormap_sel, gamma_type);
 
-		imwrite_private(img_color, "colormap");
+        imwrite_mdy_private(img_color, "colormap");
 
     }
 
@@ -291,7 +236,7 @@ int cmodel_640_process()
 
 int fast_gamma()
 {
-    std::string self_png = "C:/Users/Belfast/Desktop/before_mapping/2026-09-18_17-37-04";
+    std::string self_png = "C:\\Users\\Belfast\\Desktop\\result";
 
     fs::path inputDir(self_png);
 
@@ -314,7 +259,7 @@ int fast_gamma()
     for (const auto& entry : fs::directory_iterator(inputDir))
     {
         // 过滤 bmp 文件
-        if (!entry.is_regular_file() || entry.path().extension() != ".bmp")
+        if (!entry.is_regular_file() || entry.path().extension() != ".png")
             continue;
 
         cv::Mat src = cv::imread(entry.path().string(), cv::IMREAD_COLOR);
@@ -337,7 +282,7 @@ int fast_gamma()
 
     for (int i = 0; i < images.size(); ++i)
     {
-		cv::Mat dst = images[i].clone();
+        cv::Mat dst = images[i].clone();
 
         cv::Mat jungle_lut_mat(1, 256, CV_8UC1, jungle_lut.data());
         cv::Mat bird_lut_mat(1, 256, CV_8UC1, bird_lut.data());
@@ -347,9 +292,9 @@ int fast_gamma()
         cv::LUT(dst, jungle_lut_mat, jungle_result);
         cv::LUT(dst, bird_lut_mat, bird_result);
 
-        imwrite_private(dst, "01_dst");
-		imwrite_private(jungle_result, "02_jungle_result");
-		imwrite_private(bird_result, "03_bird_result");
+        imwrite_mdy_private(dst, "01_dst");
+        imwrite_mdy_private(jungle_result, "02_jungle_result");
+        imwrite_mdy_private(bird_result, "03_bird_result");
     }
 
     return 0;
@@ -364,5 +309,4 @@ int cmodel_640_main()
 
     return 0;
 }
-
 
