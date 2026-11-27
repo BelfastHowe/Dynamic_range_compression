@@ -34,6 +34,9 @@ void findMinPixels14b(const cv::Mat& img_14bit, int n, std::vector<cv::Point>& p
     }
 }
 
+int global_autothreshold_low = 0;
+int global_autothreshold_high = 16383;
+
 cv::Mat histogram_equalization_clipped_fixed2(const cv::Mat & image_14bit,
     std::vector<cv::Point>& min_positions,
     std::vector<uint16_t>& min_values, bool clip_en, int low_number, int high_number,
@@ -74,6 +77,28 @@ cv::Mat histogram_equalization_clipped_fixed2(const cv::Mat & image_14bit,
             autothreshold_high = i * bin_width + bin_width / 2 - 1;
         }
     }
+
+    int max_cold_clip = 8200;
+    int min_interval = 400;
+
+    if ((autothreshold_high - min_interval) < max_cold_clip)
+    {
+        max_cold_clip = autothreshold_high - min_interval;
+    }
+
+    if (autothreshold_low < max_cold_clip)
+    {
+        autothreshold_low = max_cold_clip;
+    }
+
+
+ //   int new_low = autothreshold_low * 0.125 + global_autothreshold_low * 0.875;
+ //   int new_high = autothreshold_high * 0.125 + global_autothreshold_high * 0.875;
+
+ //   autothreshold_low = global_autothreshold_low;
+ //   autothreshold_high = global_autothreshold_high;
+	//global_autothreshold_low = new_low;
+	//global_autothreshold_high = new_high;
 
     cv::Mat thresholded_14bit = image_14bit.clone();
     if (clip_en) {

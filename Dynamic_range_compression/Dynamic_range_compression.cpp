@@ -317,7 +317,7 @@ int rgb2png()
 
 int yuv2png()
 {
-    std::string inputDir = "C:/Users/Belfast/Desktop/640clip/drc640";
+    std::string inputDir = "C:/Users/Belfast/Desktop/640clip/soc_20261126_172146";
     //std::string inputDir = "C:/Users/Belfast/Desktop/before_mapping/30度黑体2";
     //std::string inputDir = "C:/Users/Belfast/Desktop/before_mapping/人体/2026-09-04_17-46-55";
     //std::string outputDir = "C:/Users/Belfast/Desktop/result";
@@ -913,7 +913,8 @@ int improve_plateauHE_14bit_to_8bit(cv::InputArray input, cv::OutputArray output
     if (dynamic_range < minDynamicRange)
     {
         int center = (min_index + max_index) >> 1;
-        int left = center - cv::saturate_cast<int>(((cv::saturate_cast<double>(center) + 3000.0) / (8192.0 + 3000.0)) * minDynamicRange);
+        //int left = center - cv::saturate_cast<int>(((cv::saturate_cast<double>(center) + 3000.0) / (8192.0 + 3000.0)) * minDynamicRange);
+        int left = center - cv::saturate_cast<int>((cv::saturate_cast<double>(center) / 16383.0) * minDynamicRange);
         int right = left + minDynamicRange - 1;
 
         // 边界处理
@@ -1785,9 +1786,9 @@ int main()
 	//yuv2png();
     //mean_2sigma_from_folder();
 
-    //DDE_improvement();
+    DDE_improvement();
 
-    cmodel_640_main();
+    //cmodel_640_main();
 
     return 0;
 }

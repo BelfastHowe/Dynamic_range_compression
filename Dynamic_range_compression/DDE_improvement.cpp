@@ -919,7 +919,7 @@ int DDE_adaptive_gain_guided_grad(cv::InputArray input, cv::OutputArray output, 
     //imwrite_mdy_private_normalization_8u(ampScore, "Gradient_Amplitude_Score");
 
     cv::Mat score_dn;
-	cv::threshold(gradMag_dn, score_dn, 90.0, 3.0, cv::THRESH_BINARY);
+	cv::threshold(gradMag_dn, score_dn, 80.0, 3.0, cv::THRESH_BINARY);
 	imwrite_mdy_private_normalization_8u(score_dn, "Denoised_Score");
 
     cv::Mat score_med;
@@ -969,7 +969,8 @@ int dde_guided(cv::InputArray input, cv::OutputArray output)
 
     DDEConfig cfg;
     cfg.baseGamma = 1.0;//先不做基础层gamma
-    cfg.eps = 200;
+    cfg.eps = 100;
+    cfg.detailClip = 0.15;
 
     cv::Mat src = input.getMat();
     CV_CheckTypeEQ(src.type(), CV_16UC1, "");
@@ -1048,11 +1049,11 @@ int dde_guided(cv::InputArray input, cv::OutputArray output)
 	//reconstructed.convertTo(reconstructed, CV_16U);
     //imwrite_mdy_private_normalization_8u(reconstructed, "reconstructed");
     //plateauHE_14bit_to_8bit(reconstructed, dst, 2.0);
-    imwrite_mdy_private(dst_percent, "截断PHE");
+    imwrite_mdy_private(dst_percent, "百分位截断");
 
     cv::Mat dst_phe;
     reconstructed.convertTo(dst_phe, CV_16U);
-    improve_plateauHE_14bit_to_8bit(dst_phe, dst_phe, 50.0, 100);
+    improve_plateauHE_14bit_to_8bit(dst_phe, dst_phe, 17.0, 100);
 	imwrite_mdy_private(dst_phe, "测试中的PHE");
 
     std::array<uchar, 256> gamma_lut{};
@@ -1111,7 +1112,7 @@ int test_DDE_improve()
 
     //std::string self_png = "C:/Users/Belfast/Desktop/before_mapping/2026-09-24_11-17-28";
     //std::string self_png = "C:/Users/13012/Desktop/未知图包1015";
-    std::string self_png = "C:/Users/Belfast/Desktop/640clip/scene5";
+    std::string self_png = "C:/Users/Belfast/Desktop/640dde";
     
     //std::string self_png = "C:/Users/Belfast/Desktop/DDE";
 	fs::path inputDir(self_png);

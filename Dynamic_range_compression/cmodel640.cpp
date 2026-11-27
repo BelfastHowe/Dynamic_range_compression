@@ -1,4 +1,4 @@
-#include "cmodel640.h"
+﻿#include "cmodel640.h"
 #include "cmodel640/cmodel640_main.hpp"
 
 
@@ -28,6 +28,7 @@ int cmodel_640_process()
 
     //std::string self_png = "C:/Users/Belfast/Desktop/640clip/drc640";
     std::string self_png = "C:/Users/Belfast/Desktop/640clip/scene5";
+    //std::string self_png = "C:/Users/Belfast/Desktop/640clip/soc_20261126_172146";
 
     fs::path inputDir(self_png);
     //fs::path inputDir(NOISE_IMAGE_DIR);
@@ -103,8 +104,8 @@ int cmodel_640_process()
         int dp_diff_th = 100;           // DPC差值阈值   中心像素与邻域像素差值超过该阈值才考虑为坏点
         int sigma_space = 10;
         int sigma_color = 10;
-        float low_percent = 2.0f;
-        int high_percent = 1.0f;
+        float low_percent = 1.5f;
+        float high_percent = 0.2f;
         int Thr = 200;
         int delta = 0;
 

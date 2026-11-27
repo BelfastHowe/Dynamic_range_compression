@@ -15,6 +15,9 @@ std::vector<uint16_t> mat2vector(cv::Mat img)
 	return v;
 }
 
+int global_min_new = 0;
+int global_max_new = 16383;
+
 void adc(cv::Mat img_in, cv::Mat img_out, bool adc_en, int Thr, int delta2)
 {
 	int H = img_in.rows;
@@ -64,6 +67,15 @@ void adc(cv::Mat img_in, cv::Mat img_out, bool adc_en, int Thr, int delta2)
 		int delta = delta1 + delta2;
 		int max_new = max + delta;
 		int min_new = min - delta;
+
+		//int new_min = min_new * 0.125 + global_min_new * 0.875;
+		//int new_max = max_new * 0.125 + global_max_new * 0.875;
+
+		//min_new = global_min_new;
+		//max_new = global_max_new;
+		//global_min_new = new_min;
+		//global_max_new = new_max;
+
 		int sub_new = max_new - min_new;
 		sub_new = sub_new > 0 ? sub_new : 1;
 		std::cout << "adc new range:" << sub_new << " " << min_new << " " << max_new << std::endl;
